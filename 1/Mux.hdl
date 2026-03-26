@@ -1,0 +1,29 @@
+// This file is part of www.nand2tetris.org
+// and the book "The Elements of Computing Systems"
+// by Nisan and Schocken, MIT Press.
+// File name: projects/1/Mux.hdl
+/** 
+ * Multiplexor:
+ * if (sel = 0) out = a, else out = b
+ */
+CHIP Mux {
+    IN a, b, sel;
+    OUT out;
+
+    PARTS:
+    // sel の反転
+    Not(in=sel, out=notSel);
+    
+    // And(a, notSel) = Not(Nand(a, notSel))
+    Nand(a=a, b=notSel, out=nandA);
+    Not(in=nandA, out=andA);
+    
+    // And(b, sel) = Not(Nand(b, sel))
+    Nand(a=b, b=sel, out=nandB);
+    Not(in=nandB, out=andB);
+    
+    // Or(andA, andB) = Nand(Not(andA), Not(andB))
+    Not(in=andA, out=notAndA);
+    Not(in=andB, out=notAndB);
+    Nand(a=notAndA, b=notAndB, out=out);
+}

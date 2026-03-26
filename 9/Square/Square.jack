@@ -1,0 +1,109 @@
+// This file is part of www.nand2tetris.org
+// and the book "The Elements of Computing Systems"
+// by Nisan and Schocken, MIT Press.
+// File name: projects/9/Square/Square.jack
+
+/** Implements a graphical square.
+    The square has top-left x and y coordinates, and a size. */
+class Square {
+
+   field int x, y; // screen location of the top-left corner of this square
+   field int size; // length of this square, in pixels
+
+   /** Constructs and draws a new square with a given location and size. */
+   constructor Square new(int Ax, int Ay, int Asize) {
+      let x = Ax;
+      let y = Ay;
+      let size = Asize;
+      do draw();   // 生成と同時に画面に描画する
+      return this; // コントラクタは必ず this を返す
+   }
+
+   /** この四角形オブジェクトのメモリを解放する */
+   method void dispose() {
+      do Memory.deAlloc(this);
+      return;
+   }
+
+   /** 四角形を画面に描画する */
+   method void draw() {
+      // Draws the square using the color black
+      do Screen.setColor(true);
+      do Screen.drawRectangle(x, y, x + size, y + size);
+      return;
+   }
+
+   /** 四角形を画面から消去する */
+   method void erase() {
+      // Draws the square using the color white (background color)
+      do Screen.setColor(false);  // false = 白色 (背景色)
+      do Screen.drawRectangle(x, y, x + size, y + size);
+      return;
+   }
+
+    /** Increments the square size by 2 pixels (if possible). */
+   method void incSize() {
+      if (((y + size) < 254) & ((x + size) < 510)) {
+         do erase();
+         let size = size + 2;
+         do draw();
+      }
+      return;
+   }
+
+   /** Decrements the square size by 2 pixels (if possible). */
+   method void decSize() {
+      if (size > 2) {
+         do erase();
+         let size = size - 2;
+         do draw();
+      }
+      return;
+   }
+
+   /** 四角形を上に2ピクセル移動させる */
+   method void moveUp() {
+      if (y > 1) {               // 画面の上端を突き抜けないようにチェック
+            do erase();          // 現在の四角形を消す
+            let y = y - 2;       // y座標を上に更新（Jackの画面は上がy=0）
+            do draw();           // 新しい座標で描き直す
+        }
+      return;
+   }
+
+   /** Moves the square down by 2 pixels (if possible). */
+   method void moveDown() {
+      if ((y + size) < 254) {
+         do Screen.setColor(false);
+         do Screen.drawRectangle(x, y, x + size, y + 1);
+         let y = y + 2;
+         do Screen.setColor(true);
+         do Screen.drawRectangle(x, (y + size) - 1, x + size, y + size);
+      }
+      return;
+   }
+
+   /** Moves the square left by 2 pixels (if possible). */
+   method void moveLeft() {
+      if (x > 1) {
+         do Screen.setColor(false);
+         do Screen.drawRectangle((x + size) - 1, y, x + size, y + size);
+         let x = x - 2;
+         do Screen.setColor(true);
+         do Screen.drawRectangle(x, y, x + 1, y + size);
+      }
+      return;
+   }
+
+   /** Moves the square right by 2 pixels (if possible). */
+   method void moveRight() {
+      if ((x + size) < 510) {
+         do Screen.setColor(false);
+         do Screen.drawRectangle(x, y, x + 1, y + size);
+         let x = x + 2;
+         do Screen.setColor(true);
+         do Screen.drawRectangle((x + size) - 1, y, x + size, y + size);
+      }
+      return;
+   }
+}

@@ -1,0 +1,318 @@
+// This file is part of www.nand2tetris.org
+// and the book "The Elements of Computing Systems"
+// by Nisan and Schocken, MIT Press.
+// File name: projects/12/Screen.jack
+/**
+ * A library of functions for displaying graphics on the screen.
+ * The Hack physical screen consists of 512 rows (indexed 0..511, top to bottom)
+ * of 256 pixels each (indexed 0..255, left to right). The top left pixel on 
+ * the screen is indexed (0,0).
+ */
+class Screen {
+    static Array twoToThe;
+    static int screenBase;
+    static boolean color;
+
+    /** Initializes the Screen. */
+    function void init() {
+        var int i;
+
+        let screenBase = 16384;
+        let color = true;
+
+        let twoToThe = Array.new(17);
+        let twoToThe[0] = 1;
+
+        let i = 1;
+        while (i < 17) {
+            let twoToThe[i] = twoToThe[i - 1] + twoToThe[i - 1];
+            let i = i + 1;
+        }
+
+        return;
+    }
+
+    /** Erases the entire screen. */
+    function void clearScreen() {
+        var int i;
+
+        let i = 0;
+        while (i < 8192) {
+            do Memory.poke(screenBase + i, 0);
+            let i = i + 1;
+        }
+
+        return;
+    }
+
+    // Updates one 16-bit screen word according to the current color.
+    function void updateLocation(int address, int mask) {
+        if (color) {
+            do Memory.poke(screenBase + address, Memory.peek(screenBase + address) | mask);
+        } else {
+            do Memory.poke(screenBase + address, Memory.peek(screenBase + address) & (~mask));
+        }
+        return;
+    }
+
+    /** Sets the current color, to be used for all subsequent drawXXX commands.
+     *  Black is represented by true, white by false. */
+    function void setColor(boolean b) {
+        let color = b;
+        return;
+    }
+
+    /** Draws the (x,y) pixel, using the current color. */
+    function void drawPixel(int x, int y) {
+        var int wordX;
+        var int bit;
+        var int address;
+
+        if ((x < 0) | (x > 511) | (y < 0) | (y > 255)) {
+            do Sys.error(7);
+            return;
+        }
+
+        let wordX = Math.divide(x, 16);
+        let bit = x - Math.multiply(wordX, 16);
+        let address = Math.multiply(y, 32) + wordX;
+
+        do Screen.updateLocation(address, twoToThe[bit]);
+        return;
+    }
+
+    // Draw helper that swaps x/y when the line is steep.
+    function void drawConditional(int x, int y, boolean steep) {
+        if (steep) {
+            do Screen.drawPixel(y, x);
+        } else {
+            do Screen.drawPixel(x, y);
+        }
+        return;
+    }
+
+    /** Draws a line from pixel (x1,y1) to pixel (x2,y2), using the current color. */
+    function void drawLine(int x1, int y1, int x2, int y2) {
+        var int dx;
+        var int dy;
+        var int x;
+        var int y;
+        var int xEnd;
+        var int err;
+        var int twoDy;
+        var int twoDyMinusDx;
+        var int tmp;
+        var boolean steep;
+        var boolean yStepDown;
+
+        if ((x1 < 0) | (x2 > 511) | (y1 < 0) | (y2 > 255)) {
+            do Sys.error(8);
+            return;
+        }
+
+        let dx = Math.abs(x2 - x1);
+        let dy = Math.abs(y2 - y1);
+        let steep = dx < dy;
+
+        if ((steep & (y2 < y1)) | ((~steep) & (x2 < x1))) {
+            let tmp = x1;
+            let x1 = x2;
+            let x2 = tmp;
+
+            let tmp = y1;
+            let y1 = y2;
+            let y2 = tmp;
+        }
+
+        if (steep) {
+            let tmp = dx;
+            let dx = dy;
+            let dy = tmp;
+
+            let y = y1;
+            let x = x1;
+            let xEnd = y2;
+            let yStepDown = x1 > x2;
+        } else {
+            let y = x1;
+            let x = y1;
+            let xEnd = x2;
+            let yStepDown = y1 > y2;
+        }
+
+        let err = Math.multiply(2, dy) - dx;
+        let twoDy = Math.multiply(2, dy);
+        let twoDyMinusDx = Math.multiply(2, dy - dx);
+
+        do Screen.drawConditional(y, x, steep);
+
+        while (y < xEnd) {
+            if (err < 0) {
+                let err = err + twoDy;
+            } else {
+                let err = err + twoDyMinusDx;
+                if (yStepDown) {
+                    let x = x - 1;
+                } else {
+                    let x = x + 1;
+                }
+            }
+
+            let y = y + 1;
+            do Screen.drawConditional(y, x, steep);
+        }
+
+        return;
+    }
+
+    /** Draws a filled rectangle whose top left corner is (x1, y1)
+     *  and bottom right corner is (x2,y2), using the current color. */
+    function void drawRectangle(int x1, int y1, int x2, int y2) {
+        var int leftWord;
+        var int rightWord;
+        var int startBit;
+        var int endBit;
+        var int leftMask;
+        var int rightMask;
+        var int rowAddress;
+        var int lastAddress;
+        var int wordsBetween;
+
+        if ((x1 > x2) | (y1 > y2) | (x1 < 0) | (x2 > 511) | (y1 < 0) | (y2 > 255)) {
+            do Sys.error(9);
+            return;
+        }
+
+        let leftWord = Math.divide(x1, 16);
+        let startBit = x1 - Math.multiply(leftWord, 16);
+        let rightWord = Math.divide(x2, 16);
+        let endBit = x2 - Math.multiply(rightWord, 16);
+
+        let leftMask = ~(twoToThe[startBit] - 1);
+        let rightMask = twoToThe[endBit + 1] - 1;
+
+        let rowAddress = Math.multiply(y1, 32) + leftWord;
+        let wordsBetween = rightWord - leftWord;
+
+        while (~(y1 > y2)) {
+            let lastAddress = rowAddress + wordsBetween;
+
+            if (wordsBetween = 0) {
+                do Screen.updateLocation(rowAddress, rightMask & leftMask);
+            } else {
+                do Screen.updateLocation(rowAddress, leftMask);
+                let rowAddress = rowAddress + 1;
+
+                while (rowAddress < lastAddress) {
+                    do Screen.updateLocation(rowAddress, -1);
+                    let rowAddress = rowAddress + 1;
+                }
+
+                do Screen.updateLocation(lastAddress, rightMask);
+            }
+
+            let y1 = y1 + 1;
+            let rowAddress = lastAddress + 32 - wordsBetween;
+        }
+
+        return;
+    }
+
+    // Draws a clipped horizontal span used by circle fill.
+    function void drawHorizontal(int y, int x1, int x2) {
+        var int left;
+        var int right;
+        var int leftWord;
+        var int rightWord;
+        var int rowAddress;
+        var int lastAddress;
+        var int wordsBetween;
+        var int leftMask;
+        var int rightMask;
+        var int leftBit;
+        var int rightBit;
+
+        let left = Math.min(x1, x2);
+        let right = Math.max(x1, x2);
+
+        if ((y > -1) & (y < 256) & (left < 512) & (right > -1)) {
+            let left = Math.max(left, 0);
+            let right = Math.min(right, 511);
+
+            let leftWord = Math.divide(left, 16);
+            let leftBit = left - Math.multiply(leftWord, 16);
+
+            let rightWord = Math.divide(right, 16);
+            let rightBit = right - Math.multiply(rightWord, 16);
+
+            let leftMask = ~(twoToThe[leftBit] - 1);
+            let rightMask = twoToThe[rightBit + 1] - 1;
+
+            let rowAddress = Math.multiply(y, 32) + leftWord;
+            let wordsBetween = rightWord - leftWord;
+            let lastAddress = rowAddress + wordsBetween;
+
+            if (wordsBetween = 0) {
+                do Screen.updateLocation(rowAddress, rightMask & leftMask);
+            } else {
+                do Screen.updateLocation(rowAddress, leftMask);
+                let rowAddress = rowAddress + 1;
+
+                while (rowAddress < lastAddress) {
+                    do Screen.updateLocation(rowAddress, -1);
+                    let rowAddress = rowAddress + 1;
+                }
+
+                do Screen.updateLocation(lastAddress, rightMask);
+            }
+        }
+
+        return;
+    }
+
+    // Draws the four symmetric horizontal spans for circle filling.
+    function void drawSymetric(int x, int y, int dx, int dy) {
+        do Screen.drawHorizontal(y - dy, x + dx, x - dx);
+        do Screen.drawHorizontal(y + dy, x + dx, x - dx);
+        do Screen.drawHorizontal(y - dx, x - dy, x + dy);
+        do Screen.drawHorizontal(y + dx, x - dy, x + dy);
+        return;
+    }
+
+    /** Draws a filled circle of radius r<=181 around (x,y), using the current color. */
+    function void drawCircle(int x, int y, int r) {
+        var int dx;
+        var int dy;
+        var int d;
+
+        if ((x < 0) | (x > 511) | (y < 0) | (y > 255)) {
+            do Sys.error(12);
+            return;
+        }
+
+        if ((x - r < 0) | (x + r > 511) | (y - r < 0) | (y + r > 255)) {
+            do Sys.error(13);
+            return;
+        }
+
+        let dx = 0;
+        let dy = r;
+        let d = 1 - r;
+
+        do Screen.drawSymetric(x, y, dx, dy);
+
+        while (~(dy < dx)) {
+            if (d < 0) {
+                let d = d + Math.multiply(2, dx) + 3;
+            } else {
+                let d = d + Math.multiply(2, dx - dy) + 5;
+                let dy = dy - 1;
+            }
+
+            let dx = dx + 1;
+            do Screen.drawSymetric(x, y, dx, dy);
+        }
+
+        return;
+    }
+}

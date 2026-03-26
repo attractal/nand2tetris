@@ -1,0 +1,134 @@
+// This file is part of www.nand2tetris.org
+// and the book "The Elements of Computing Systems"
+// by Nisan and Schocken, MIT Press.
+// File name: projects/12/Memory.jack
+/**
+ * This library provides two services: direct access to the computer's main
+ * memory (RAM), and allocation and recycling of memory blocks. The Hack RAM
+ * consists of 32,768 words, each holding a 16-bit binary number.
+ */ 
+class Memory {
+    static Array ram;
+    static int freeList;
+
+    /** Initializes the class. */
+    function void init() {
+        let ram = 0;
+        let freeList = 2048;
+
+        // One initial free block spanning the whole heap range [2048..16383].
+        let ram[freeList] = 14336;
+        let ram[freeList + 1] = 0;
+        return;
+    }
+
+    /** Returns the RAM value at the given address. */
+    function int peek(int address) {
+        return ram[address];
+    }
+
+    /** Sets the RAM value at the given address to the given value. */
+    function void poke(int address, int value) {
+        let ram[address] = value;
+        return;
+    }
+
+    /** Finds an available RAM block of the given size and returns
+     *  a reference to its base address. */
+    function int alloc(int size) {
+        var int need;
+        var int prev;
+        var int curr;
+        var int next;
+        var int remain;
+        var int newFree;
+
+        if (size < 0) {
+            do Sys.error(5);
+            return 0;
+        }
+
+        if (size = 0) {
+            let size = 1;
+        }
+
+        let need = size + 2;
+        let prev = 0;
+        let curr = freeList;
+
+        while (~(curr = 0)) {
+            if (~(ram[curr] < need)) {
+                let next = ram[curr + 1];
+                let remain = ram[curr] - need;
+
+                if (remain > 2) {
+                    let newFree = curr + need;
+                    let ram[newFree] = remain;
+                    let ram[newFree + 1] = next;
+
+                    if (prev = 0) {
+                        let freeList = newFree;
+                    } else {
+                        let ram[prev + 1] = newFree;
+                    }
+
+                    let ram[curr] = need;
+                } else {
+                    if (prev = 0) {
+                        let freeList = next;
+                    } else {
+                        let ram[prev + 1] = next;
+                    }
+                }
+
+                let ram[curr + 1] = 0;
+                return curr + 2;
+            }
+
+            let prev = curr;
+            let curr = ram[curr + 1];
+        }
+
+        do Sys.error(6);
+        return 0;
+    }
+
+    /** De-allocates the given object (cast as an array) by making
+     *  it available for future allocations. */
+    function void deAlloc(Array o) {
+        var int block;
+        var int prev;
+        var int curr;
+
+        let block = o - 2;
+        let prev = 0;
+        let curr = freeList;
+
+        while ((~(curr = 0)) & (curr < block)) {
+            let prev = curr;
+            let curr = ram[curr + 1];
+        }
+
+        // Insert block into the sorted free-list.
+        let ram[block + 1] = curr;
+        if (prev = 0) {
+            let freeList = block;
+        } else {
+            let ram[prev + 1] = block;
+        }
+
+        // Merge with next block if contiguous.
+        if ((~(curr = 0)) & ((block + ram[block]) = curr)) {
+            let ram[block] = ram[block] + ram[curr];
+            let ram[block + 1] = ram[curr + 1];
+        }
+
+        // Merge with previous block if contiguous.
+        if ((~(prev = 0)) & ((prev + ram[prev]) = block)) {
+            let ram[prev] = ram[prev] + ram[block];
+            let ram[prev + 1] = ram[block + 1];
+        }
+
+        return;
+    }    
+}

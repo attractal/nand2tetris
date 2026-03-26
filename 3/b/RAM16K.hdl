@@ -1,0 +1,30 @@
+// This file is part of www.nand2tetris.org
+// and the book "The Elements of Computing Systems"
+// by Nisan and Schocken, MIT Press.
+// File name: projects/3/b/RAM16K.hdl
+/**
+ * Memory of 16K 16-bit registers.
+ * If load is asserted, the value of the register selected by
+ * address is set to in; Otherwise, the value does not change.
+ * The value of the selected register is emitted by out.
+ */
+CHIP RAM16K {
+    IN in[16], load, address[14];
+    OUT out[16];
+
+    PARTS:
+    //// Replace this comment with your code.
+    PARTS:
+    //// Replace this comment with your code.
+    DMux8Way(in=load, sel=address[6..8], a=loadA, b=loadB, c=loadC, d=loadD, e=loadE, f=loadF, g=loadG, h=loadH);
+    RAM4K(in=in, load=loadA, address=address[0..5], out=outA);
+    RAM4K(in=in, load=loadB, address=address[0..5], out=outB);
+    RAM4K(in=in, load=loadC, address=address[0..5], out=outC);
+    RAM4K(in=in, load=loadD, address=address[0..5], out=outD);
+    RAM4K(in=in, load=loadE, address=address[0..5], out=outE);
+    RAM4K(in=in, load=loadF, address=address[0..5], out=outF);
+    RAM4K(in=in, load=loadG, address=address[0..5], out=outG);
+    RAM4K(in=in, load=loadH, address=address[0..5], out=outH);
+    Mux8Way16(a=outA, b=outB, c=outC, d=outD, e=outE, f=outF, g=outG, h=outH, sel=address[6..8], out=out);  
+
+}

@@ -1,0 +1,104 @@
+// This file is part of www.nand2tetris.org
+// and the book "The Elements of Computing Systems"
+// by Nisan and Schocken, MIT Press.
+// File name: projects/5/CPU.hdl
+/**
+ * The Hack Central Processing unit (CPU).
+ * Parses the binary code in the instruction input and executes it according to the
+ * Hack machine language specification. In the case of a C-instruction, computes the
+ * function specified by the instruction. If the instruction specifies to read a memory
+ * value, the inM input is expected to contain this value. If the instruction specifies
+ * to write a value to the memory, sets the outM output to this value, sets the addressM
+ * output to the target address, and asserts the writeM output (when writeM = 0, any
+ * value may appear in outM).
+ * If the reset input is 0, computes the address of the next instruction and sets the
+ * pc output to that value. If the reset input is 1, sets pc to 0.
+ * Note: The outM and writeM outputs are combinational: they are affected by the
+ * instruction's execution during the current cycle. The addressM and pc outputs are
+ * clocked: although they are affected by the instruction's execution, they commit to
+ * their new values only in the next cycle.
+ */
+CHIP CPU {
+
+    IN  inM[16],         // M value input  (M = contents of RAM[A])
+        instruction[16], // Instruction for execution
+        reset;           // Signals whether to re-start the current
+                         // program (reset==1) or continue executing
+                         // the current program (reset==0).
+
+    OUT outM[16],        // M value output
+        writeM,          // Write to M? 
+        addressM[15],    // Address in data memory (of M)
+        pc[15];          // address of next instruction
+
+    PARTS:
+	//// Replace this comment with your code.
+    // ==========================================
+    // 1. 命令のデコード (A命令かC命令かの判定)
+    // ==========================================
+    // instruction[15] が 0 ならA命令、1 ならC命令
+    Not(in=instruction[15], out=isA);
+    Not(in=isA, out=isC);
+
+    // ==========================================
+    // 2. Aレジスタ周辺の制御
+    // ==========================================
+    // A命令なら instruction を、C命令なら ALUの出力 をAレジスタへ向ける
+    Mux16(a=instruction, b=ALUout, sel=isC, out=inA);
+
+    // Aレジスタに書き込む(load)条件:
+    // 「A命令である」 または 「C命令かつ destビットのA(instruction[5]) が1である」
+    And(a=isC, b=instruction[5], out=loadAfromC);
+    Or(a=isA, b=loadAfromC, out=loadA);
+
+    // Aレジスタ (出力の0〜14ビット目はそのまま addressM になる)
+    ARegister(in=inA, load=loadA, out=outA, out[0..14]=addressM);
+
+    // ==========================================
+    // 3. Dレジスタ周辺の制御
+    // ==========================================
+    // Dレジスタに書き込む条件:
+    // 「C命令かつ destビットのD(instruction[4]) が1である」
+    And(a=isC, b=instruction[4], out=loadD);
+    DRegister(in=ALUout, load=loadD, out=outD);
+
+    // ==========================================
+    // 4. ALU (演算器) の制御
+    // ==========================================
+    // ALUのY入力の選択: aビット(instruction[12])が 0ならAレジスタ、1ならinM
+    Mux16(a=outA, b=inM, sel=instruction[12], out=outAM);
+
+    // ALU本体: 各制御ビット(c1〜c6)を instruction[6..11] から直接繋ぐ
+    ALU(x=outD, y=outAM, 
+        zx=instruction[11], nx=instruction[10], 
+        zy=instruction[9], ny=instruction[8], 
+        f=instruction[7], no=instruction[6], 
+        out=ALUout, out=outM, zr=zr, ng=ng);
+
+    // メモリへの書き込み(writeM)の条件:
+    // 「C命令かつ destビットのM(instruction[3]) が1である」
+    And(a=isC, b=instruction[3], out=writeM);
+
+    // ==========================================
+    // 5. PC (プログラムカウンタ) と ジャンプ制御
+    // ==========================================
+    // ALUの出力状態 (zr:ゼロ, ng:マイナス) とジャンプビットから条件を判定
+    // ALU出力が正(ゼロでもマイナスでもない)の判定を作成
+    Or(a=zr, b=ng, out=zrOrNg);
+    Not(in=zrOrNg, out=pos);
+
+    // instruction[0]=JGT(>0), instruction[1]=JEQ(=0), instruction[2]=JLT(<0)
+    And(a=instruction[0], b=pos, out=jgt);
+    And(a=instruction[1], b=zr, out=jeq);
+    And(a=instruction[2], b=ng, out=jlt);
+
+    // いずれかのジャンプ条件を満たしているか？
+    Or(a=jgt, b=jeq, out=jle);
+    Or(a=jle, b=jlt, out=jumpCond);
+
+    // 実際にジャンプする条件: 「C命令かつ、ジャンプ条件を満たしている」
+    And(a=isC, b=jumpCond, out=jump);
+
+    // PC本体: loadが1ならAレジスタの値を読み込み、そうでないならインクリメント(inc=true)
+    PC(in=outA, load=jump, inc=true, reset=reset, out[0..14]=pc);
+}
